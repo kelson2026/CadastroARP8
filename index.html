@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>ARP - Protótipo Refatorado</title>
+
+<style>
+body{font-family:Arial;background:#f4f6f9;margin:0;}
+
+.header{
+background:#fff;
+padding:15px 40px;
+border-bottom:1px solid #ddd;
+display:flex;
+justify-content:space-between;
+}
+
+.container{padding:30px 60px;}
+
+.btn{
+background:#1f66d1;color:white;border:none;
+padding:8px 14px;border-radius:20px;cursor:pointer;
+margin-right:5px;
+}
+
+.btn:disabled{
+background:#ccc;
+cursor:not-allowed;
+}
+
+.btn-secondary{
+background:#ccc;color:#000;
+}
+
+.card{
+background:white;padding:20px;border-radius:6px;
+box-shadow:0 2px 6px rgba(0,0,0,0.1);
+}
+
+table{width:100%;border-collapse:collapse;margin-top:20px;}
+th, td{padding:10px;border-bottom:1px solid #eee;}
+th{background:#f0f2f5;text-align:left;}
+
+.hidden{display:none;}
+
+.pagination{text-align:right;margin-top:10px;}
+.pagination button{margin-left:5px;padding:5px 10px;}
+.pagination .active{background:#1f66d1;color:white;border:none;}
+
+.grid{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:15px;
+margin-bottom:15px;
+}
+
+.status{
+background:green;color:white;padding:4px 10px;border-radius:15px;
+font-size:12px;
+}
+
+.status-badge{
+padding:4px 10px;
+border-radius:12px;
+font-size:12px;
+color:white;
+}
+.homologado{background:green;}
+.adjudicado{background:#1f66d1;}
+.disputa{background:orange;}
+
+input, select{
+width:100%;
+padding:8px;
+border:1px solid #ccc;
+border-radius:4px;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="header">
+<div><b>Contratos.gov.br</b></div>
+<div>KELSON SOARES BRITO</div>
+</div>
+
+<!-- TELA 1 -->
+<div id="tela-lista" class="container">
+<h2>Ata de Registro de Preços</h2>
+<button class="btn" onclick="abrirCriacao()">+ Criar ARP</button>
+
+<div class="card">
+<table>
+<tr>
+<th>Situação</th>
+<th>Ata</th>
+<th>Unidade</th>
+<th>Vigência Inicial</th>
+<th>Vigência Final</th>
+<th>Compra</th>
+<th>Ações</th>
+</tr>
+
+<tr>
+<td><span class="status">Ativa</span></td>
+<td>00083/2026</td>
+<td>158127</td>
+<td>18/03/2026</td>
+<td>18/03/2027</td>
+<td>90046/2025</td>
+<td>👁 ✏</td>
+</tr>
+
+</table>
+</div>
+</div>
+
+<!-- TELA 2 -->
+<div id="tela-criacao" class="container hidden">
+
+<h2>Buscar Compra</h2>
+
+<div class="card">
+
+<div class="grid">
+<input placeholder="UASG" id="uasg">
+<input placeholder="Número da Compra" id="numeroCompra">
+<input placeholder="Ano da Compra" id="anoCompra">
+</div>
+
+<div class="grid">
+<select id="modalidade">
+<option>Pregão</option>
+<option>Dispensa</option>
+<option>Concorrência</option>
+</select>
+</div>
+
+<button class="btn" onclick="buscar()">Pesquisar</button>
+<button class="btn btn-secondary" onclick="voltarLista()">Voltar</button>
+
+<div id="resultado" class="hidden">
+
+<h3>Fornecedores</h3>
+
+<table>
+<tr>
+<th>CNPJ</th>
+<th>Fornecedor</th>
+<th>Ação</th>
+</tr>
+
+<tbody id="tabela-fornecedores"></tbody>
+</table>
+
+<div id="paginacao-fornecedores" class="pagination"></div>
+
+</div>
+
+</div>
+</div>
+
+<!-- TELA 3 -->
+<div id="tela-cadastro" class="container hidden">
+
+<h2>Cadastrar ARP</h2>
+
+<div class="card">
+
+<div class="grid">
+<input placeholder="Número ARP" id="arpNumero">
+<input placeholder="Ano" id="arpAno">
+<input type="date" id="arpDataAssinatura">
+</div>
+
+<div class="grid">
+<input type="date" id="arpVigenciaInicial">
+<input type="date" id="arpVigenciaFinal">
+<input placeholder="Processo" id="arpProcesso">
+</div>
+
+<div class="grid">
+<input placeholder="Autoridade" id="arpAutoridade">
+</div>
+
+<h3>Itens</h3>
+
+<div id="itens-cadastro"></div>
+<div id="paginacao-itens" class="pagination"></div>
+
+<br>
+
+<button id="btnSalvar" class="btn" disabled onclick="salvar()">Salvar</button>
+<button class="btn btn-secondary" onclick="voltarBusca()">Voltar</button>
+
+</div>
+</div>
+
+<script>
+
+// ESTADO
+let fornecedores=[]
+let fornecedorSelecionado=null
+let paginaAtual=1
+let paginaItens=1
+let itensSelecionados=new Set()
+
+const fornecedoresPorPagina=5
+const itensPorPagina=5
+
+// NAVEGAÇÃO
+function tela(sair,entrar){
+document.getElementById("tela-"+sair).classList.add("hidden")
+document.getElementById("tela-"+entrar).classList.remove("hidden")
+}
+
+function abrirCriacao(){tela("lista","criacao")}
+function voltarLista(){tela("criacao","lista")}
+function voltarBusca(){tela("cadastro","criacao")}
+
+// BUSCA (mock)
+function buscar(){
+
+const uasg = document.getElementById("uasg").value
+const numero = document.getElementById("numeroCompra").value
+const ano = document.getElementById("anoCompra").value
+const modalidade = document.getElementById("modalidade").value
+
+console.log("Busca:", {uasg, numero, ano, modalidade})
+
+fornecedores=[]
+const statusList=["Homologado","Adjudicado","Em disputa"]
+
+for(let i=1;i<=20;i++){
+
+let itens=[]
+
+for(let j=1;j<=20;j++){
+let qtd=Math.floor(Math.random()*10)+1
+let valor=(Math.random()*100).toFixed(2)
+
+itens.push({
+linha:j,
+item:j,
+quantidade:qtd,
+valor:valor,
+total:(qtd*valor).toFixed(2),
+status: statusList[Math.floor(Math.random()*3)]
+})
+}
+
+fornecedores.push({
+id:i,
+cnpj:`00.000.000/000${i}`,
+nome:`Fornecedor ${i}`,
+itens:itens
+})
+}
+
+paginaAtual=1
+document.getElementById("resultado").classList.remove("hidden")
+renderFornecedores()
+}
+
+// FORNECEDORES
+function renderFornecedores(){
+
+let inicio=(paginaAtual-1)*fornecedoresPorPagina
+let dados=fornecedores.slice(inicio,inicio+fornecedoresPorPagina)
+
+let html=""
+
+dados.forEach(f=>{
+html+=`
+<tr>
+<td>${f.cnpj}</td>
+<td>${f.nome}</td>
+<td><button class="btn" onclick="abrirCadastro(${f.id})">Selecionar</button></td>
+</tr>`
+})
+
+document.getElementById("tabela-fornecedores").innerHTML=html
+renderPaginacaoFornecedores()
+}
+
+function abrirCadastro(id){
+fornecedorSelecionado=fornecedores.find(f=>f.id===id)
+paginaItens=1
+itensSelecionados.clear()
+tela("criacao","cadastro")
+renderItensCadastro()
+}
+
+// ITENS
+function renderItensCadastro(){
+
+let inicio=(paginaItens-1)*itensPorPagina
+let itens=fornecedorSelecionado.itens.slice(inicio,inicio+itensPorPagina)
+
+let html=`
+<table>
+<tr>
+<th>Linha</th>
+<th>Item</th>
+<th>Status</th>
+<th><input type="checkbox" onclick="marcarTodos(this)"> Todos</th>
+</tr>
+`
+
+itens.forEach(i=>{
+
+let classe=""
+let disabled=""
+let checked=""
+
+if(i.status==="Homologado"){
+classe="homologado"
+if(itensSelecionados.has(i.linha)) checked="checked"
+}else if(i.status==="Adjudicado"){
+classe="adjudicado"
+disabled="disabled"
+}else{
+classe="disputa"
+disabled="disabled"
+}
+
+html+=`
+<tr>
+<td>${i.linha}</td>
+<td>${i.item}</td>
+<td><span class="status-badge ${classe}">${i.status}</span></td>
+<td>
+<input type="checkbox"
+${disabled}
+${checked}
+onchange="selecionarItem(${i.linha}, this.checked)">
+</td>
+</tr>`
+})
+
+html+=`</table>`
+
+document.getElementById("itens-cadastro").innerHTML=html
+renderPaginacaoItens()
+atualizarBotaoSalvar()
+}
+
+// SELEÇÃO
+function selecionarItem(id, marcado){
+marcado ? itensSelecionados.add(id) : itensSelecionados.delete(id)
+atualizarBotaoSalvar()
+}
+
+function marcarTodos(master){
+
+document.querySelectorAll("#itens-cadastro input[type=checkbox]").forEach(c=>{
+if(!c.disabled){
+c.checked=master.checked
+let linha=parseInt(c.closest("tr").children[0].innerText)
+master.checked ? itensSelecionados.add(linha) : itensSelecionados.delete(linha)
+}
+})
+
+atualizarBotaoSalvar()
+}
+
+// PAGINAÇÃO
+function renderPaginacaoItens(){
+
+let total=Math.ceil(fornecedorSelecionado.itens.length/itensPorPagina)
+let html=""
+
+for(let i=1;i<=total;i++){
+html+=`<button onclick="mudarPaginaItens(${i})"
+class="${i===paginaItens?'active':''}">${i}</button>`
+}
+
+document.getElementById("paginacao-itens").innerHTML=html
+}
+
+function mudarPaginaItens(p){
+paginaItens=p
+renderItensCadastro()
+}
+
+function renderPaginacaoFornecedores(){
+
+let total=Math.ceil(fornecedores.length/fornecedoresPorPagina)
+let html=""
+
+for(let i=1;i<=total;i++){
+html+=`<button onclick="mudarPagina(${i})"
+class="${i===paginaAtual?'active':''}">${i}</button>`
+}
+
+document.getElementById("paginacao-fornecedores").innerHTML=html
+}
+
+function mudarPagina(p){
+paginaAtual=p
+renderFornecedores()
+}
+
+// SALVAR
+function atualizarBotaoSalvar(){
+document.getElementById("btnSalvar").disabled = itensSelecionados.size === 0
+}
+
+function salvar(){
+
+const dadosARP = {
+numero: document.getElementById("arpNumero").value,
+ano: document.getElementById("arpAno").value,
+dataAssinatura: document.getElementById("arpDataAssinatura").value,
+vigenciaInicial: document.getElementById("arpVigenciaInicial").value,
+vigenciaFinal: document.getElementById("arpVigenciaFinal").value,
+processo: document.getElementById("arpProcesso").value,
+autoridade: document.getElementById("arpAutoridade").value,
+itens: Array.from(itensSelecionados)
+}
+
+if(!dadosARP.numero || !dadosARP.ano){
+alert("Preencha Número e Ano da ARP")
+return
+}
+
+alert(`ARP ${dadosARP.numero}/${dadosARP.ano} criada com ${dadosARP.itens.length} itens`)
+tela("cadastro","lista")
+}
+
+</script>
+
+</body>
+</html>
